@@ -88,7 +88,7 @@ function ozh_yourls_antispam_is_blacklisted( $url ) {
 	// Major blacklists. There's a filter if you want to manipulate this.
 	$blacklists = yourls_apply_filter( 'ozh_yourls_antispam_list',
 		array(
-            'zen.spamhaus.org',
+            'dbl.spamhaus.org',
             'multi.surbl.org',
             'bl.spamcop.net',
 		)
@@ -104,6 +104,10 @@ function ozh_yourls_antispam_is_blacklisted( $url ) {
 			return yourls_apply_filter( 'ozh_yourls_antispam_blacklisted', true );
 	}
 
+	// Optional check over HTTP, for servers whose resolver gets no answer from the lists above. Off by default.
+	if( yourls_apply_filter( 'ozh_yourls_antispam_use_netapi', false ) && ozh_yourls_antispam_netapi_listed( $parsed['host'] ) )
+		return yourls_apply_filter( 'ozh_yourls_antispam_blacklisted', true );
+
 	// All clear, probably not spam
 	return yourls_apply_filter( 'ozh_yourls_antispam_clean', false );
 }
@@ -112,7 +116,7 @@ function ozh_yourls_antispam_is_blacklisted( $url ) {
 // Does this DNSBL name have a "listed" answer? Only an A record in 127.0.0.0/8 counts.
 // Any other record (eg a wildcard TXT on a defunct list, or the HINFO "RFC8482" stub some resolvers return to ANY
 // queries) is not a listing, and neither are the "query refused" codes: 127.0.0.1 (SURBL, URIBL) and
-// 127.255.255.0/24 (Spamhaus: public resolver, rate limit, bad query).
+// 127.255.255.0/24 (Spamhaus: public resolver, rate limit, bad query) and 127.0.1.255 (Spamhaus DBL: asked for an IP).
 function ozh_yourls_antispam_dns_listed( $name ) {
 	$records = @dns_get_record( $name, DNS_A );
 	if( !$records )
@@ -120,7 +124,7 @@ function ozh_yourls_antispam_dns_listed( $name ) {
 
 	foreach( $records as $record ) {
 		$ip = isset( $record['ip'] ) ? $record['ip'] : '';
-		if( strpos( $ip, '127.' ) !== 0 || $ip == '127.0.0.1' || strpos( $ip, '127.255.255.' ) === 0 )
+		if( strpos( $ip, '127.' ) !== 0 || $ip == '127.0.0.1' || $ip == '127.0.1.255' || strpos( $ip, '127.255.255.' ) === 0 )
 			continue;
 		return true;
 	}
@@ -141,4 +145,23 @@ function ozh_yourls_antispam_list_is_sane( $blacklist ) {
 	}
 
 	return $sane[ $blacklist ];
+}
+
+
+// Is this domain in the NetAPI list of phishing and malware domains now? No key needed, 30 requests per minute and
+// 1,000 per day. No answer, or anything but a clear "yes", is not a listing. Asked once per request for each domain.
+function ozh_yourls_antispam_netapi_listed( $host ) {
+	static $listed = array();
+
+	// Domains only
+	if( filter_var( trim( $host, '[]' ), FILTER_VALIDATE_IP ) )
+		return false;
+
+	if( !isset( $listed[ $host ] ) ) {
+		$body = yourls_http_get_body( 'https://netapi.com/api-json/?method=compromised-check&value=' . rawurlencode( $host ) );
+		$json = json_decode( (string)$body, true );
+		$listed[ $host ] = isset( $json['listed_now'] ) && $json['listed_now'] === true;
+	}
+
+	return $listed[ $host ];
 }

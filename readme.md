@@ -9,10 +9,15 @@ This is an antispam plugin that uses major DNS blacklists to detect spam, at lin
 short URL is deleted. To only block the redirect and keep the link for an admin to review, return `false` from the
 `ozh_yourls_antispam_delete_on_redirect` filter.
 
-DNS backlists used: `zen.spamhaus.org`, `multi.surbl.org`, `bl.spamcop.net`. Use the `ozh_yourls_antispam_list` filter to
-change them. Only an A record in `127.0.0.0/8` counts as listed (not the "query refused" answers `127.0.0.1` and
-`127.255.255.x`), and a list that also lists the name `invalid` (RFC 5782) is treated as broken and skipped, so a dead or
-wildcarding list can't flag every link.
+DNS backlists used: `dbl.spamhaus.org`, `multi.surbl.org`, `bl.spamcop.net`. Use the `ozh_yourls_antispam_list` filter to
+change them. Only an A record in `127.0.0.0/8` counts as listed (not the "query refused" answers `127.0.0.1`,
+`127.0.1.255` and `127.255.255.x`), and a list that also lists the name `invalid` (RFC 5782) is treated as broken and
+skipped, so a dead or wildcarding list can't flag every link.
+
+Spamhaus and SURBL don't answer queries that come through a public resolver, which is common on shared hosting. For such
+sites there is an optional check over HTTP against the [NetAPI list](https://netapi.com/compromised-urls/) of phishing
+and malware domains (no key, 1,000 checks per day). It sends the domain of the link to netapi.com and is off by default.
+Return `true` from the `ozh_yourls_antispam_use_netapi` filter to turn it on.
 
 ## How to
 
